@@ -177,6 +177,9 @@ body {
 
 .src-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .src-note { font-size: 12px; color: var(--fg2); }
+.media-mode { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+.media-mode .seg { margin-bottom: 0; }
+.media-mode-label { font-size: 12px; color: var(--fg2); font-weight: 600; }
 .src-more { margin-top: 6px; }
 .src-more summary { cursor: pointer; font-size: 12px; color: var(--accent); margin-bottom: 8px; }
 

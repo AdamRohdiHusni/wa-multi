@@ -10,6 +10,7 @@ let currentView = 'chat'             // chat | blast | schedule
 let targetKind = 'personal'
 let targets = []                     // [{name, phone}] | [{name, jid}]
 let media = null
+let mediaMode = 'image'              // image files: image preview or document attachment
 let blastSel = new Set()             // accountIds checked for blast
 let ctxMenu = null
 
@@ -559,17 +560,44 @@ $('varChips').addEventListener('click', (e) => {
   ta.focus()
 })
 
+function isImageMedia (m) {
+  return !!m && /^image\/(jpeg|png|webp|gif)$/i.test(String(m.mimetype || ''))
+}
+function renderMediaMode () {
+  const row = $('mediaModeRow')
+  const note = $('mediaModeNote')
+  if (!row) return
+  const image = isImageMedia(media)
+  row.classList.toggle('hidden', !image)
+  document.querySelectorAll('#mediaModeSeg [data-media-mode]').forEach(b => {
+    b.classList.toggle('active', b.dataset.mediaMode === mediaMode)
+  })
+  if (note) note.textContent = mediaMode === 'image'
+    ? 'Penerima langsung melihat preview gambar.'
+    : 'Penerima menerima attachment dengan nama file.'
+}
+$('mediaModeSeg')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-media-mode]')
+  if (!b || !media || !isImageMedia(media)) return
+  mediaMode = b.dataset.mediaMode === 'document' ? 'document' : 'image'
+  renderMediaMode()
+})
 $('btnMedia').addEventListener('click', async () => {
   const r = await window.waMulti.pickMedia()
   if (!r.ok) { if (!r.canceled) toast(r.error || 'gagal baca file'); return }
   media = r.media
+  // Image files default to preview; documents/video are always sent as files.
+  mediaMode = isImageMedia(media) ? 'image' : 'document'
   $('mediaNote').textContent = `${media.filename} (${(media.size / 1024).toFixed(0)} KB)`
   $('btnMediaClear').classList.remove('hidden')
+  renderMediaMode()
 })
 $('btnMediaClear').addEventListener('click', () => {
   media = null
+  mediaMode = 'image'
   $('mediaNote').textContent = 'tanpa lampiran'
   $('btnMediaClear').classList.add('hidden')
+  renderMediaMode()
 })
 
 // ── blast: start ──────────────────────────────────────────────
@@ -579,7 +607,7 @@ function collectCfg () {
     targets,
     message: $('blastMsg').value,
     custom: $('customInput').value.trim(),
-    media,
+    media: media ? { ...media, sendAs: mediaMode } : null,
     accounts: [...blastSel],
     delaySec: Number($('delaySec').value) || 30,
     mode: $('splitMode').value

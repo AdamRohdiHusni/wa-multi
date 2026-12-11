@@ -917,11 +917,28 @@ async function sendText (view, jid, text) {
   return res || { ok: false, error: 'unknown' }
 }
 
+function buildMediaSendOptions (file, caption) {
+  const image = /^image\//i.test(String(file && file.mimetype || ''))
+  const requested = file && file.sendAs === 'document' ? 'document' : 'image'
+  // Only images have the two explicit modes. Existing schedules/files without
+  // sendAs retain the old auto-detect behavior for backward compatibility.
+  const type = image ? (file.sendAs ? requested : 'auto-detect') : 'auto-detect'
+  const opts = {
+    createChat: true,
+    waitForAck: false,
+    type,
+    filename: String(file && file.filename || 'file'),
+    mimetype: String(file && file.mimetype || 'application/octet-stream')
+  }
+  if (caption) opts.caption = String(caption)
+  return opts
+}
+
 async function sendFile (view, jid, file, caption) {
+  const opts = buildMediaSendOptions(file, caption)
   const res = await withTimeout(view.webContents.executeJavaScript(`(async () => {
     try {
-      const opts = { createChat: true, waitForAck: false, type: 'auto-detect', filename: ${JSON.stringify(file.filename || 'file')} }
-      if (${JSON.stringify(caption || '')}) opts.caption = ${JSON.stringify(caption)}
+      const opts = ${JSON.stringify(opts)}
       await window.WPP.chat.sendFileMessage(${JSON.stringify(jid)}, ${JSON.stringify(file.dataUrl)}, opts)
       return { ok: true }
     } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0,200) } }
@@ -2307,6 +2324,14 @@ function runSelfTest () {
       check('err biasa dibiarin apa adanya', friendlySendError('nomor tidak valid') === 'nomor tidak valid')
       check('engine exposes getAllGroups', /getAllGroups/.test(WAJS_BUNDLE))
       check('engine exposes getGroupInfoFromInviteCode', /getGroupInfoFromInviteCode/.test(WAJS_BUNDLE))
+      // v2.7.5 — image attachment can be sent as a preview or as a document.
+      const imgPreviewOpts = buildMediaSendOptions({ filename: 'promo.png', mimetype: 'image/png', sendAs: 'image' }, 'caption')
+      const imgFileOpts = buildMediaSendOptions({ filename: 'promo.png', mimetype: 'image/png', sendAs: 'document' }, 'caption')
+      const pdfOpts = buildMediaSendOptions({ filename: 'guide.pdf', mimetype: 'application/pdf' }, 'caption')
+      check('PNG image mode uses image type', imgPreviewOpts.type === 'image' && imgPreviewOpts.mimetype === 'image/png', JSON.stringify(imgPreviewOpts))
+      check('PNG file mode uses document type', imgFileOpts.type === 'document' && imgFileOpts.filename === 'promo.png', JSON.stringify(imgFileOpts))
+      check('non-image media stays auto-detect', pdfOpts.type === 'auto-detect' && pdfOpts.mimetype === 'application/pdf', JSON.stringify(pdfOpts))
+      check('blast UI has image/file mode selector', await js('!!document.getElementById("mediaModeRow") && document.querySelectorAll("#mediaModeSeg [data-media-mode]").length === 2'))
 
       // 16. blast guard rails
       const noAcc = await js('window.waMulti.startBlast({ kind:"personal", targets:[{phone:"628123"}], accounts:[], message:"x" })')
